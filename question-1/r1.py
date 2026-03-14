@@ -21,7 +21,7 @@ def ensure_column(ws, header_name):
     ws.cell(row=1, column=col_idx).value = header_name
     return col_idx
 
-base = os.path.join(os.getcwd(), "特医食品说明书")
+base = os.path.abspath(os.path.join(os.getcwd(), "..", "数据", "特医食品说明书"))
 target_table_items = ['能量(kJ)', '脂肪(g)', '碳水化合物(g)', '蛋白质(g)', '钠(mg)', '氯(mg)', '钾(mg)', '磷(mg)']
 target_text_items = ['产品类别', '组织状态', '适用人群']
 
