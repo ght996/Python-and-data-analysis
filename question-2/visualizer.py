@@ -1,11 +1,13 @@
 import os
 import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
 import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from wordcloud import WordCloud
 import jieba
+import jieba.posseg as pseg
 
 # Configure Matplotlib for Chinese support
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS']
@@ -58,16 +60,7 @@ class Visualizer:
         """
         print("Rendering Task 2.2: Sunburst Chart...")
         
-        # Static Matplotlib Approximation (Nested Pie) because report might need static image
-        # Outer ring: Source distribution within Category
-        # Inner ring: Category Distribution
-        
-        # Group by Category (Inner)
-        inner_counts = df['适用人群类别'].value_counts()
-        
-        # Group by both (Outer) - Order must align with inner wedges
-        # We need to construct list of sizes and colors carefully        
-        
+        inner_counts = df['适用人群类别'].value_counts()  
         fig, ax = plt.subplots(figsize=(8, 8))
         
         # Inner Pie
@@ -164,25 +157,22 @@ class Visualizer:
         bins = np.linspace(min_val, max_val, 30) # Slightly fewer bins for side-by-side clarity
 
         # Plot Side-by-Side Histogram (Dodged)
-        # Passing a list of datasets [fat, protein] makes matplotlib plot them side-by-side
-        # This avoids overlap issues completely
-        plt.hist([fat, protein], bins=bins, label=['脂肪含量', '蛋白质含量'], 
+        n, bins, patches = plt.hist([fat, protein], bins=bins, label=['脂肪含量', '蛋白质含量'], 
                  color=['#FFB347', '#87CEEB'], edgecolor='black', alpha=0.8)
         
+        # Add labels on top of bars
+        for patch_group in patches:
+            for patch in patch_group:
+                height = patch.get_height()
+                if height > 0:  # Only label non-zero bars
+                    plt.text(patch.get_x() + patch.get_width() / 2, height, 
+                             f'{int(height)}', ha='center', va='bottom', fontsize=9)
+
         plt.title('特医食品脂肪与蛋白质含量频数分布直方图', fontsize=16)
         plt.xlabel('含量 (g/100kJ)', fontsize=14)
         plt.ylabel('频数', fontsize=14)
         plt.legend(fontsize=12)
         plt.grid(axis='y', linestyle='--', alpha=0.5)
-        
-        # Add a text box with statistics
-        stats_text = (
-            f"脂肪 (n={len(fat)}):\n  Mean: {fat.mean():.2f}\n  Max: {fat.max():.2f}\n\n"
-            f"蛋白质 (n={len(protein)}):\n  Mean: {protein.mean():.2f}\n  Max: {protein.max():.2f}"
-        )
-        plt.text(0.95, 0.95, stats_text, transform=plt.gca().transAxes, 
-                 fontsize=10, verticalalignment='top', horizontalalignment='right',
-                 bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
         
         plt.tight_layout()
         plt.savefig(os.path.join(self.output_dir, 'task_2_4.png'), dpi=300)
@@ -194,46 +184,44 @@ class Visualizer:
         Args: df (pd.DataFrame): Contains '适用人群'.
         """
         print("Rendering Task 2.5: Word Cloud...")
-        
+        medical_terms = [
+            "中链脂肪", "短链脂肪", "长链脂肪", 
+            "特殊医学用途配方食品", "全营养配方食品", "非全营养配方食品",
+            "早产儿", "低出生体重", "苯丙酮尿症", "乳糖不耐受", 
+            "食物蛋白过敏", "电解质平衡", "氨基酸代谢障碍", "脂肪酸代谢异常"
+        ]
+        for term in medical_terms:
+            jieba.add_word(term)
         text = " ".join(df['适用人群'].dropna().astype(str).tolist())
         
-        # Define stop words manually
-        stop_words = set([
-            "的", "了", "和", "是", "就", "都", "而", "及", "与", "或", "或者", "等",
-            "在", "对", "为", "之", "以", "于", "中", "下", "上", "后", "前",
-            "岁", "需要", "人群", "适用", "配方", "食品", "特殊", "医学", "用途",
-            "使用", "辅助", "补充", "情况", "状况", "状态", "导致", "引起", "造成",
-            "具有", "存在", "进行", "建议", "医生", "指导", "食用", "营养", "管理",
-            "以上", "以下", "阶段", "时期", "月龄", "出生", "体重", "早产", "不足",
-            "不能", "受限", "障碍", "紊乱", "不耐受", "难治性", "患者", "对于", "供给",
-            # Basic non-medical connectives
-            "一种", "由于", "因为", "所以", "如果", "但是", "以及", "根据", "目的"
-        ])
-        
-        # Perform segmentation
-        seg_list = jieba.cut(text)
-        
-        # Filter words
+        words = pseg.cut(text)
         filtered_words = []
-        for word in seg_list:
-            word = word.strip()
-            if len(word) > 1 and word not in stop_words:
-                 filtered_words.append(word)
+
+        allowed_flags = {'n', 'ng', 'nr', 'ns', 'nt', 'nz', 'vn', 'vd', 'a', 'ad', 'an', 'm'}
+        
+        for w in words:
+            if len(w.word) > 1 and w.flag in allowed_flags:
+                if w.word not in ['人群']:
+                    filtered_words.append(w.word)
                  
         cleaned_text = " ".join(filtered_words)
         
-        # Generate Word Cloud
-        font_path = "C:/Windows/Fonts/msyh.ttc"
-        if not os.path.exists(font_path):
-             font_path = "C:/Windows/Fonts/simhei.ttf"
-             
+        font_path = None
+        for font_name in ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS', 'WenQuanYi Micro Hei']:
+            font_path = fm.findfont(fm.FontProperties(family=font_name))
+            # Check if the found font actually exists and is not a default fallback (like DejaVu Sans)
+            if 'DejaVu' not in font_path and os.path.exists(font_path):
+                break
+
         wc = WordCloud(
             font_path=font_path,
-            width=1000,
-            height=800,
+            width=1500, # Increased resolution
+            height=1000,
             background_color='white',
             collocations=False, # Avoid repeating words
             prefer_horizontal=1.0, # Force horizontal text for readability
+            min_font_size=25, # Ensure words are legible
+            max_words=100, # Show fewer words so they can be larger
             random_state=42 # Consistent results
         ).generate(cleaned_text)
         

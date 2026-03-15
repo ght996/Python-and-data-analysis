@@ -68,16 +68,12 @@ class PDFExtractor:
                         if any('脂肪' in cell for cell in clean_row):
                             fat = self._extract_number_from_row(clean_row)
             
-            # 提取适用人群文本 (基于关键词定位段落)
-            # 寻找 '适用人群' 关键字之后的文本直到下一个标题或句号
-            match = re.search(r'适用人群[：:](.*?)(?=\n|。)', text_content, re.DOTALL)
-            if match:
-                usage_text = match.group(1).strip()
-            # 如果没找到冒号，尝试更宽泛的匹配
-            else:
-                match = re.search(r'适用人群(.*?)(?=\n|。)', text_content, re.DOTALL)
-                if match:
-                    usage_text = match.group(1).strip()
+            # 提取适用人群文本
+            if '【适用人群】' in text_content:
+                content_after = text_content.split('【适用人群】')[1]
+                lines = content_after.strip().split('\n')
+                if lines:
+                    usage_text = lines[0].strip()
 
         return fat, protein, usage_text
 
@@ -88,8 +84,5 @@ class PDFExtractor:
             # 移除单位 g, mg, kj, kcal 等
             cleaned = re.sub(r'[a-zA-Z\u4e00-\u9fa5/]+', '', cell).strip()
             if cleaned:
-                try:
-                    return float(cleaned)
-                except ValueError:
-                    continue
+                return float(cleaned)
         return 0.0

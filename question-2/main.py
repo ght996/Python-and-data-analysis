@@ -1,10 +1,7 @@
 import argparse
 import os
 import sys
-
-# Ensure current directory is in path to import modules if running from root
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-
 from data_loader import DataLoader
 from visualizer import Visualizer
 
